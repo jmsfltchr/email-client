@@ -344,6 +344,18 @@ const step = async (name, fn) => { try { await fn(); console.log('ok  ', name); 
     await page.waitForSelector('.web webview');
     await page.locator('.web-url', { hasText: 'Local test page' }).waitFor();
     assert.match(await page.locator('.web-url b').textContent(), /^127\.0\.0\.1:/);
+    // the address box shows site and title; under the pointer it shows the full address, and a click copies it
+    assert.ok(await page.locator('.web-url .pretty').isVisible());
+    assert.ok(!(await page.locator('.web-url .raw').isVisible()));
+    await page.hover('.web-url');
+    assert.equal(await page.locator('.web-url .raw .addr').textContent(), `${base}/one`);
+    assert.ok(!(await page.locator('.web-url .pretty').isVisible()));
+    await app.evaluate(({ clipboard }) => clipboard.writeText('nothing yet'));
+    await page.click('.web-url');
+    await page.locator('.web-url .copy', { hasText: 'Copied' }).waitFor();
+    assert.equal(await app.evaluate(({ clipboard }) => clipboard.readText()), `${base}/one`);
+    await shot('address-copy');
+    await page.mouse.move(5, 5);
     assert.deepStrictEqual(await opened(), [`${base}/one`], 'plain click stays in the app');
     assert.ok(await page.locator('.reader').isVisible(), 'reader stays beside the page');
     await page.screenshot({ path: `${SP}/web.png` });
@@ -545,6 +557,277 @@ const step = async (name, fn) => { try { await fn(); console.log('ok  ', name); 
     await page.waitForSelector('.reader iframe');
     assert.equal(await page.locator('.reader .unsub').count(), 0);
     await page.keyboard.press('Escape');
+  });
+
+  await step('testers: people from Notion, tags, links per platform, conversations in a signed-in pane', async () => {
+    const T = () => page.evaluate(async () => { const t = (await import('./store.mjs')).S.testers; return { active: t.active, chats: t.chats, sel: t.sel, n: t.rows.length }; });
+    await page.keyboard.press('t');
+    await page.waitForSelector('.t-list .row');
+    assert.deepStrictEqual(await page.locator('.t-list .who').allTextContents(), ['Dana Whitfield', 'Marcus Oyelaran', 'Priya Raman', 'Tomás Lindqvist']);
+    // tag filter and text filter
+    await page.locator('.t-tags .tag', { hasText: 'found a bug' }).click();
+    assert.deepStrictEqual(await page.locator('.t-list .who').allTextContents(), ['Marcus Oyelaran']);
+    await page.click('.t-tags >> text=Clear');
+    await page.fill('[aria-label="Find a person"]', 'hotel wifi');
+    assert.deepStrictEqual(await page.locator('.t-list .who').allTextContents(), ['Marcus Oyelaran']);
+    await page.fill('[aria-label="Find a person"]', '');
+    // details: add a tag (a new one) and a link; both show on the row
+    const row = page.locator('.t-list .row', { hasText: 'Priya Raman' });
+    await row.click();
+    await page.waitForSelector('.t-detail');
+    assert.equal(await page.locator('.t-detail .t-link').count(), 3);
+    await page.fill('[aria-label="Add to Tags"]', 'night owl');
+    await page.press('[aria-label="Add to Tags"]', 'Enter');
+    await row.locator('.tag', { hasText: 'night owl' }).waitFor();
+    await page.fill('.t-linkform [aria-label="Conversation link or email address"]', 'not a link');
+    assert.ok(await page.locator('.t-linkform button:text-is("Add")').isDisabled());
+    await page.fill('.t-linkform [aria-label="Conversation link or email address"]', 'https://discord.com/channels/@me/42');
+    await page.fill('.t-linkform [aria-label="Label"]', 'DM');
+    await page.click('.t-linkform button:text-is("Add")');
+    await page.locator('.t-detail .t-link', { hasText: 'Discord' }).waitFor();
+    assert.deepStrictEqual(await row.locator('.plat').allTextContents(), ['SL', '@', 'IG', 'DC']);
+    await shot('testers');
+    // a conversation opens in the chat profile, beside the list; another platform gets its own pane
+    await page.locator('.t-detail .t-link .open', { hasText: 'Slack' }).click();
+    await page.waitForSelector('.chat-stack webview');
+    assert.equal(await page.locator('.chat-stack webview').getAttribute('partition'), 'persist:stillmail-chat');
+    assert.deepStrictEqual((await T()).chats.slack.url, 'https://app.slack.com/client/T0FERNHILL/D0PRIYA');
+    await page.locator('.t-list .row', { hasText: 'Marcus' }).locator('.plat-btn').first().click();
+    assert.equal((await T()).active, 'discord');
+    assert.equal(await page.locator('.chat-stack webview').count(), 2);
+    assert.equal(await page.locator('.chat-panes .web.off').count(), 1);
+    await shot('testers-chat');
+    // panes stay alive across tabs
+    await page.click('.nav >> text=Focus');
+    await page.waitForSelector('section[aria-label="People"]');
+    assert.equal(await page.locator('.chat-stack webview').count(), 2);
+    assert.equal(await page.locator('.testers.off').count(), 1);
+    await page.click('.nav >> text=Testers');
+    assert.equal(await page.locator('.testers.off').count(), 0);
+    // email opens the latest mail with that person in the reader, and the chat steps aside
+    await page.locator('.t-list .row', { hasText: 'Priya Raman' }).locator('.plat-btn', { hasText: '@' }).click();
+    await page.waitForSelector('.reader iframe');
+    assert.equal(await page.locator('.chat-stack.off').count(), 1);
+    await page.locator('.reader-h h1').click();
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('.chat-stack.off').count(), 0);
+    // closing a page leaves its tab in place, unloaded; hiding the browser gives the list its room back
+    await page.locator('.chat-panes .web:not(.off) [aria-label^="Close"]').click();
+    await page.waitForSelector('.chat-empty');
+    assert.equal(await page.locator('.chat-tabs .chat-tab').count(), 5);
+    await page.locator('.chat-tabs .chat-tab:not(.idle)').click();
+    await page.locator('.chat-panes .web:not(.off) [aria-label^="Close"]').click();
+    assert.equal(await page.locator('.chat-stack webview').count(), 0);
+    await page.click('[aria-label="Hide browser"]');
+    assert.equal(await page.locator('.chat-stack').count(), 0);
+    // add and remove a person
+    await page.fill('[aria-label="Add a person"]', 'Zed Tester');
+    await page.press('[aria-label="Add a person"]', 'Enter');
+    await page.locator('.t-list .row.sel', { hasText: 'Zed Tester' }).waitFor();
+    await page.click('.t-foot >> text=Remove');
+    await page.locator('.toast', { hasText: 'Notion trash' }).waitFor();
+    assert.equal((await T()).n, 4);
+    await page.click('.toast >> text=Undo');
+    await page.locator('.t-list .row', { hasText: 'Zed Tester' }).waitFor();
+  });
+
+  await step('testers: the list follows the browser pane; an unknown conversation can be added or linked', async () => {
+    // (the pane reports each page it lands on; here the reports are made directly, as the demo cannot sign in anywhere)
+    const land = (platform, url, title = '') => page.evaluate(async ([p, u, t]) => (await import('./testers.mjs')).onLocation(p, { url: u, title: t }), [platform, url, title]);
+    const state = () => page.evaluate(async () => { const t = (await import('./store.mjs')).S.testers; return { sel: t.rows.find((r) => r.id === t.sel)?.name ?? null, active: t.active, links: t.rows.map((r) => [r.name, r.links.length]) }; });
+    await page.keyboard.press('t');
+    await page.waitForSelector('.t-list .row');
+    // start from an inbox: nobody is selected by it
+    // the browser opens with a tab per service and nothing loaded
+    await page.click('.t-browse');
+    await page.waitForSelector('.chat-empty');
+    assert.deepStrictEqual(await page.locator('.chat-tabs .chat-tab.idle').allTextContents(), ['IGInstagram', 'DCDiscord', 'SLSlack', 'TMTeams', 'INLinkedIn']);
+    assert.equal(await page.locator('.chat-stack webview').count(), 0);
+    await shot('testers-browser');
+    await page.locator('.chat-tabs .chat-tab', { hasText: 'Discord' }).click();
+    await page.waitForSelector('.chat-stack webview');
+    assert.equal(await page.locator('.chat-stack webview').count(), 1);
+    assert.equal(await page.locator('.chat-tabs .chat-tab.idle').count(), 4);
+    assert.equal((await state()).active, 'discord');
+    assert.equal(await page.locator('.t-unlinked').count(), 0);
+    // moving to a linked conversation (even a message inside it) opens its person
+    await land('discord', 'https://discord.com/channels/300000000000000001/300000000000000002/77', 'Discord | #alpha-feedback');
+    await page.locator('.t-detail .t-name').waitFor();
+    assert.equal((await state()).sel, 'Marcus Oyelaran');
+    // an unknown conversation offers to add its person, with the name guessed from the page
+    await land('discord', 'https://discord.com/channels/@me/999000000000000001', '(2) Discord | @nadia');
+    await page.waitForSelector('.t-unlinked');
+    assert.equal(await page.inputValue('[aria-label="New tester\'s name"]'), 'nadia');
+    await shot('testers-unlinked');
+    await page.fill('[aria-label="New tester\'s name"]', 'Nadia Farouk');
+    await page.click('.t-unlinked >> text=Add tester');
+    await page.locator('.t-list .row.sel', { hasText: 'Nadia Farouk' }).waitFor();
+    assert.equal(await page.locator('.t-unlinked').count(), 0);
+    assert.deepStrictEqual(await page.locator('.t-detail .t-link .open').allTextContents(), ['DCDiscord']);
+    // going back to an inbox leaves the details alone; returning to her conversation finds her again
+    await page.locator('.t-list .row', { hasText: 'Dana Whitfield' }).click();
+    await land('discord', 'https://discord.com/channels/@me');
+    assert.equal((await state()).sel, 'Dana Whitfield');
+    await land('discord', 'https://discord.com/channels/@me/999000000000000001');
+    assert.equal((await state()).sel, 'Nadia Farouk');
+    // another unknown conversation is linked to an existing person by searching
+    await page.locator('.chat-tabs .chat-tab', { hasText: 'Slack' }).click();
+    await land('slack', 'https://app.slack.com/client/T0FERNHILL/D0TOMAS99', 'Tomás (DM) - Fernhill - Slack');
+    await page.waitForSelector('.t-unlinked');
+    assert.equal(await page.locator('.t-found button').count(), 0);
+    await page.fill('[aria-label="Search existing testers"]', 'lind');
+    await page.locator('.t-found button', { hasText: 'Tomás Lindqvist' }).click();
+    await page.locator('.t-detail .t-link', { hasText: 'Slack' }).waitFor();
+    assert.equal((await state()).sel, 'Tomás Lindqvist');
+    assert.equal(await page.locator('.t-unlinked').count(), 0);
+    // "not now" hides the offer; the open conversation can still be linked from someone's details
+    await land('slack', 'https://app.slack.com/client/T0FERNHILL/D0OTHER123');
+    await page.waitForSelector('.t-unlinked');
+    await page.click('.t-unlinked [aria-label="Not now"]');
+    assert.equal(await page.locator('.t-unlinked').count(), 0);
+    await page.locator('.t-list .row', { hasText: 'Dana Whitfield' }).click();
+    await page.click('.t-linkhere');
+    await page.locator('.t-detail .t-link', { hasText: 'Slack' }).waitFor();
+    assert.equal(await page.locator('.t-linkhere').count(), 0);
+    // switching panes follows the pane now in front
+    await page.locator('.chat-tabs .chat-tab', { hasText: 'Discord' }).click();
+    assert.equal((await state()).sel, 'Nadia Farouk');
+    // closing a page leaves its tab in place, unloaded; hiding the browser gives the list its room back
+    await page.locator('.chat-panes .web:not(.off) [aria-label^="Close"]').click();
+    await page.waitForSelector('.chat-empty');
+    assert.equal(await page.locator('.chat-tabs .chat-tab').count(), 5);
+    await page.locator('.chat-tabs .chat-tab:not(.idle)').click();
+    await page.locator('.chat-panes .web:not(.off) [aria-label^="Close"]').click();
+    assert.equal(await page.locator('.chat-stack webview').count(), 0);
+    await page.click('[aria-label="Hide browser"]');
+  });
+
+  await step('testers: notifications from a browser tab become a list to answer; clicking one opens its conversation', async () => {
+    // a stand-in messaging page: raises desktop notifications, and opens the thread when one is clicked
+    const server = require('http').createServer((req, res) => {
+      res.setHeader('Content-Type', 'text/html');
+      res.end(req.url.startsWith('/thread/') ? `<title>Thread ${decodeURIComponent(req.url.slice(8))}</title><h1>thread</h1>`
+        : `<title>starting</title><h1>inbox</h1><script>
+            window.raise = (title, body, tag) => { const n = new Notification(title, { body, tag }); n.onclick = () => { location.href = '/thread/' + encodeURIComponent(title); }; setTimeout(() => n.close(), 20); };
+            Notification.requestPermission().then((p) => { document.title = 'permission ' + p + ' ' + Notification.permission; });
+          </script>`);
+    });
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    try {
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const inPage = (code) => page.evaluate((c) => document.querySelector('.chat-panes .web:not(.off) webview').executeJavaScript(c), code);
+    const notes = () => page.evaluate(async () => (await import('./store.mjs')).S.user.chatNotes.map((n) => [n.title, n.body, !!n.done]));
+    await page.keyboard.press('t');
+    await page.waitForSelector('.t-list .row');
+    await page.locator('.t-notes .empty', { hasText: 'Nobody is waiting' }).waitFor();
+    await page.evaluate(async (url) => (await import('./testers.mjs')).openConversation({ platform: 'web', url }), `${base}/chat`);
+    // the page is told it may notify
+    await page.locator('.chat-panes .web-url', { hasText: 'permission granted granted' }).waitFor();
+    await inPage(`raise('Priya Raman', 'Are you free at 3?', 'dm-priya')`);
+    await page.locator('.t-notes .note', { hasText: 'Are you free at 3?' }).waitFor();
+    await inPage(`raise('Priya Raman', 'Actually make it 4', 'dm-priya')`); // same tag: replaces
+    await page.locator('.t-notes .note', { hasText: 'Actually make it 4' }).waitFor();
+    await inPage(`raise('Build bot', 'Nightly is green', '')`);
+    await page.locator('.t-notes .note', { hasText: 'Nightly is green' }).waitFor();
+    assert.deepStrictEqual(await notes(), [['Build bot', 'Nightly is green', false], ['Priya Raman', 'Actually make it 4', false]]);
+    assert.equal(await page.locator('.t-notes-h .n').textContent(), '2');
+    await shot('testers-notes');
+    // other tabs show that something is waiting
+    await page.click('.nav >> text=Focus');
+    assert.equal(await page.locator('.nav .note-dot').count(), 1);
+    await page.click('.nav >> text=Testers');
+    // clicking a note clicks the notification inside its page, which opens the thread; the note is archived
+    await page.locator('.t-notes .note', { hasText: 'Priya Raman' }).click();
+    await page.locator('.chat-panes .web-url', { hasText: 'Thread Priya Raman' }).waitFor();
+    assert.deepStrictEqual(await notes(), [['Build bot', 'Nightly is green', false], ['Priya Raman', 'Actually make it 4', true]]);
+    assert.equal(await page.locator('.note-tray summary').textContent(), 'Archived 1');
+    assert.ok(!(await page.locator('.note-tray .note').isVisible()), 'the tray starts collapsed');
+    // archive without opening; nothing waiting clears the dot
+    await page.locator('.t-notes .note', { hasText: 'Build bot' }).locator('[aria-label="Archive without opening"]').click();
+    await page.locator('.t-notes .empty', { hasText: 'Nobody is waiting' }).waitFor();
+    assert.equal(await page.locator('.nav .note-dot').count(), 0);
+    // a note whose page is gone falls back to the person named in it
+    await page.evaluate(async () => (await import('./testers.mjs')).onNote('slack', { id: 'from-an-earlier-session', title: 'New message from Priya Raman', body: 'ping', tag: '' }));
+    await page.locator('.t-notes .note', { hasText: 'New message from Priya Raman' }).click();
+    await page.locator('.t-detail .t-name').waitFor();
+    const t = await page.evaluate(async () => { const x = (await import('./store.mjs')).S.testers; return { active: x.active, url: x.chats.slack?.url, sel: x.rows.find((r) => r.id === x.sel)?.name }; });
+    assert.deepStrictEqual(t, { active: 'slack', url: 'https://app.slack.com/client/T0FERNHILL/D0PRIYA', sel: 'Priya Raman' });
+    // the pane collapses to a rail and comes back; the archive can be emptied
+    await page.click('[aria-label="Collapse notifications"]');
+    await page.waitForSelector('.t-notes.rail');
+    await page.click('.t-notes.rail button');
+    await page.click('.note-tray summary');
+    assert.equal(await page.locator('.note-tray .note').count(), 3);
+    await page.click('.note-tray >> text=Clear archive');
+    assert.deepStrictEqual(await notes(), []);
+    await page.locator('.chat-tabs .chat-tab', { hasText: 'Web' }).click();
+    await page.locator('.chat-panes .web:not(.off) [aria-label^="Close"]').click();
+    await page.locator('.chat-tabs .chat-tab:not(.idle)').click();
+    await page.locator('.chat-panes .web:not(.off) [aria-label^="Close"]').click();
+    await page.click('[aria-label="Hide browser"]');
+    } finally { server.close(); }
+  });
+
+  await step('testers: service tabs load behind the scenes at startup, except those closed by hand', async () => {
+    // (the demo skips this at startup so that it does not load four real sites; here it is run on request)
+    const start = () => page.evaluate(async () => (await import('./testers.mjs')).startChats({ force: true }));
+    const closed = () => page.evaluate(async () => Object.keys((await import('./store.mjs')).S.user.chatClosed).sort());
+    await page.evaluate(async () => { (await import('./store.mjs')).S.user.chatClosed = {}; });
+    await page.click('.nav >> text=Focus');
+    await start();
+    await page.waitForSelector('.chat-stack webview', { state: 'attached' });
+    assert.equal(await page.locator('.chat-stack webview').count(), 5);
+    assert.equal(await page.locator('.testers.off').count(), 1, 'nothing is shown: the Focus view stays in front');
+    assert.ok(await page.locator('section[aria-label="People"]').isVisible());
+    const size = await page.locator('.chat-stack webview').first().evaluate((el) => [el.offsetWidth > 400, el.offsetHeight > 400]);
+    assert.deepStrictEqual(size, [true, true], 'hidden pages are laid out at a real size');
+    // in the tab, all four are already loaded, with the browser still put away
+    await page.click('.nav >> text=Testers');
+    assert.equal(await page.locator('.chat-stack.off').count(), 1);
+    await page.click('.t-browse');
+    assert.equal(await page.locator('.chat-tabs .chat-tab.idle').count(), 0);
+    // closing two by hand: they are left out the next time
+    for (const name of ['Instagram', 'Teams']) {
+      await page.locator('.chat-tabs .chat-tab', { hasText: name }).click();
+      await page.locator('.chat-panes .web:not(.off) [aria-label^="Close"]').click();
+    }
+    assert.deepStrictEqual(await closed(), ['instagram', 'teams']);
+    for (const name of ['Discord', 'Slack', 'LinkedIn']) {
+      await page.locator('.chat-tabs .chat-tab', { hasText: name }).click();
+      await page.locator('.chat-panes .web:not(.off) [aria-label^="Close"]').click();
+    }
+    await page.evaluate(async () => { const { S } = await import('./store.mjs'); S.user.chatClosed = { instagram: true, teams: true }; });
+    await start();
+    assert.deepStrictEqual(await page.locator('.chat-tabs .chat-tab:not(.idle)').allTextContents(), ['DCDiscord', 'SLSlack', 'INLinkedIn']);
+    // LinkedIn: a conversation address finds its person, and a rising unread count in the title stands in for a notification
+    const land = (url, title) => page.evaluate(async ([u, t]) => (await import('./testers.mjs')).onLocation('linkedin', { url: u, title: t }), [url, title]);
+    const waiting = () => page.evaluate(async () => (await import('./store.mjs')).S.user.chatNotes.filter((n) => !n.done).map((n) => [n.platform, n.title, n.body]));
+    await page.locator('.chat-tabs .chat-tab', { hasText: 'LinkedIn' }).click();
+    await land('https://www.linkedin.com/messaging/thread/2-dG9tYXM=/', '(2) Messaging | LinkedIn');
+    await page.locator('.t-list .row.sel', { hasText: 'Tomás Lindqvist' }).waitFor();
+    assert.deepStrictEqual(await waiting(), [], 'the count already there at first sight is not news');
+    await land('https://www.linkedin.com/feed/', '(3) Feed | LinkedIn');
+    assert.deepStrictEqual(await waiting(), [['linkedin', 'New on LinkedIn', '3 unread']]);
+    await land('https://www.linkedin.com/feed/', '(4) Feed | LinkedIn');
+    assert.deepStrictEqual(await waiting(), [['linkedin', 'New on LinkedIn', '4 unread']], 'one stand-in, kept up to date');
+    await page.locator('.t-notes .note', { hasText: 'New on LinkedIn' }).click();
+    assert.equal(await page.evaluate(async () => (await import('./store.mjs')).S.testers.chats.linkedin.url), 'https://www.linkedin.com/messaging/');
+    // once the page raises notifications of its own, the stand-in is dropped and not raised again
+    await land('https://www.linkedin.com/messaging/', '(5) Messaging | LinkedIn');
+    await page.evaluate(async () => (await import('./testers.mjs')).onNote('linkedin', { id: 'real-1', title: 'Tomás Lindqvist', body: 'Hej!', tag: '' }));
+    await land('https://www.linkedin.com/messaging/', '(6) Messaging | LinkedIn');
+    assert.deepStrictEqual(await waiting(), [['linkedin', 'Tomás Lindqvist', 'Hej!']]);
+    await page.locator('.t-notes .note [aria-label="Archive without opening"]').click();
+    await page.click('.note-tray summary');
+    await page.click('.note-tray >> text=Clear archive');
+    // opening one again by hand brings it back for next time
+    await page.locator('.chat-tabs .chat-tab', { hasText: 'Teams' }).click();
+    assert.deepStrictEqual(await closed(), ['instagram']);
+    for (const name of ['Discord', 'Slack', 'Teams', 'LinkedIn']) {
+      await page.locator('.chat-tabs .chat-tab', { hasText: name }).click();
+      await page.locator('.chat-panes .web:not(.off) [aria-label^="Close"]').click();
+    }
+    await page.click('[aria-label="Hide browser"]');
   });
 
   await step('settings renders', async () => {

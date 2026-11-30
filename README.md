@@ -29,6 +29,16 @@ While the consent screen is in *Testing*, Google expires sign-ins after 7 days. 
 
 Stillmail requests read-only access to mail and contacts, plus permission to send. It never archives, labels, marks as read or deletes anything in Gmail. All of its own state (who is important, topic order, dismissals) is stored locally.
 
+## Connecting Notion
+
+The Testers tab reads and writes one Notion database directly on Notion's servers, using an API key that you create in Notion and give access to that database.
+
+1. In Notion's developer settings (`notion.so/developers`), create an **API key** for Stillmail that can read, update and insert content, and copy it.
+2. Make sure the key can reach the database. If Notion asks which pages the key may use, choose the database; otherwise open the database as a full page and add the key under **••• → Connections**.
+3. In Stillmail, open **Testers**, paste the API key and the database's link (**••• → Copy link**), and press **Connect**.
+
+Stillmail adds a text column called **Conversation links** (one link per line, readable and clickable in Notion too) and, if the database has no multi-select column yet, a **Tags** column. Everything else is left as it is. The API key is stored encrypted with the operating system's keychain. *Remove* moves a person to Notion's trash, where it can be restored.
+
 ## How it works
 
 **People.** Every conversation with a person, newest first, whoever wrote last: mail from people, your replies, and mail you start (including notes to yourself). A conversation where they wrote last shows how long it has been waiting once it is more than a few days old; one where you wrote last is shown lighter with "You:". *Dismiss* removes a conversation until something new arrives in it. A sender is a **Person** if you have ever written to them. Automatic replies (such as a vacation responder) do not count, and a mass sender (list headers or a no-reply style address) only counts once you have written to it at least twice and at least once for every ten emails it has sent.
@@ -54,7 +64,7 @@ Dismiss an item, or choose *Never flag topic* if a topic is always noise. Channe
 
 **Time tabs.** People, Attention and Notifications each have their own 24h / 3d / 7d / 30d / 90d tabs, remembered separately. People and Attention use the bump date where there is one, and anything you flagged yourself stays in Attention whatever the tab. People keeps a *Show older* link so nobody is lost.
 
-**Links.** Clicking a link in an email opens the page in a browser pane to the right of the message, with back, forward, reload and *Open in default browser*. ⌘-click (Ctrl-click on Windows and Linux) sends a link straight to your default browser instead. The pane is an isolated web page with its own cookies; it has no access to your mail and no camera, microphone, location or notification permissions. `mailto:` links start a new message.
+**Links.** Clicking a link in an email opens the page in a browser pane to the right of the message, with back, forward, reload and *Open in default browser*. The address box shows the site and page title; point at it to see the full address, and click to copy it. ⌘-click (Ctrl-click on Windows and Linux) sends a link straight to your default browser instead. The pane is an isolated web page with its own cookies; it has no access to your mail and no camera, microphone, location or notification permissions. `mailto:` links start a new message.
 
 **Reading.** A Light / Dark switch at the top of the reader sets how message bodies are shown, and is remembered. Earlier messages quoted inside a reply are folded behind a ••• button so each message shows only what is new; forwards are left open. Opening a conversation lands on the latest unread message (or the one you clicked), with any other unread messages opened too; when three or more already-seen messages precede it they are tucked into a single "N earlier messages" line. ⌘F (Ctrl+F) finds text across the open conversation, with Enter and Shift+Enter to step through matches.
 
@@ -70,6 +80,8 @@ Dismiss an item, or choose *Never flag topic* if a topic is always noise. Channe
 
 **Search.** Narrow by sender first: pick one or more domains, then exact addresses, then type text. Counts update as you go. Quick search covers subjects and previews of synced mail instantly; press Enter to run the same query against full message text on Gmail.
 
+**Testers.** A separate tab for keeping track of the people you talk to during a test programme, whichever app the conversation is in. The list lives in one Notion database (see *Connecting Notion* below): each row is a person, the database's own columns (multi-select, select, status, checkbox, date, number, text) are shown and editable as tags and notes, and each person can have any number of conversation links. Paste a link and the platform is recognised from its address: Instagram, Discord, Slack, Teams and LinkedIn open in a browser pane beside the list, anything else opens there as a plain web page, and an email address shows the latest mail with that person in the reader (or starts a new message). Each platform keeps its own pane, so switching between a Slack and a Discord conversation does not reload either, and panes stay open while you visit other tabs. It works the other way round too: *Open browser* shows the browser with a tab for each of the five services (nothing loads until you click one), and as you move between conversations there the details follow, showing the person that conversation is linked to. If it is linked to nobody, you are offered to add its person as a new tester (the name is guessed from the page title) or to search for someone already listed and link it to them. Desktop notifications raised by the pages in the browser are collected in a pane on the right, newest first, as a list of people to answer; they are kept between sessions. Clicking one archives it to a collapsed tray and clicks the notification inside its page, so the site opens the conversation and the details follow as above. If that page has been reloaded or closed since, the conversation is found by the person's name instead, or the service's inbox is shown. Once a database is connected, the five service tabs are loaded behind the scenes when Stillmail starts, so messages arrive without visiting the tab; a tab you close with ✕ stays closed at the next start until you open it again. Each service's own desktop notification setting must be on. LinkedIn may not raise a notification from the page at all, so when the unread count in its page title goes up a stand-in entry is added instead; it cannot say who wrote and opens the LinkedIn inbox. A dot on the Testers tab shows that someone is waiting, and Stillmail's own desktop notifications (if enabled in Settings) announce them when you are elsewhere. The panes use their own browser profile: you sign in to each service once, and those sign-ins are kept apart from the pane that opens links found in email. ⌘-click (Ctrl-click) a link to use your default browser instead.
+
 **Desktop notifications** fire only for mail from people and escalated mail.
 
 ## Keyboard
@@ -79,6 +91,7 @@ Dismiss an item, or choose *Never flag topic* if a topic is always noise. Channe
 | `c` | Compose |
 | `/` | Search |
 | `g` | Focus (home) |
+| `t` | Testers |
 | `,` | Settings |
 | `r` / `a` / `f` | Reply / reply all / forward the open conversation |
 | `b` | Bump the open conversation (or its topic) to the top of its list |
