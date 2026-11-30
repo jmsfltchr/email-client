@@ -456,3 +456,9 @@ export function topicRows(topics, user, { cut, passes = () => true }) {
   }
   return rows.sort((a, b) => b.eff - a.eff);
 }
+
+/** The topics currently hidden by a dismissal, as rows for the same window, so they can be shown and restored. */
+export function dismissedTopicRows(topics, user, opts) {
+  const hidden = [...topics].filter((t) => t.lastTs <= (user.topicDismissed[t.key] || 0));
+  return topicRows(hidden, { ...user, topicDismissed: {} }, opts).map((r) => ({ ...r, dismissed: true }));
+}

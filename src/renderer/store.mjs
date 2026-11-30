@@ -198,6 +198,7 @@ export function dismissTopic(topic) {
     onAction: () => { mutate((u) => { if (before) u.topicDismissed[topic.key] = before; else delete u.topicDismissed[topic.key]; if (bumped) u.bumped[topic.key] = bumped; }); set({ toast: null }); },
   });
 }
+export const restoreTopic = (topic) => mutate((u) => { delete u.topicDismissed[topic.key]; });
 export const toggleQuiet = (topicKey) => mutate((u) => {
   if (u.quietTopics[topicKey]) delete u.quietTopics[topicKey]; else u.quietTopics[topicKey] = true;
 });

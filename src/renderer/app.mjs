@@ -1,9 +1,9 @@
 import { html, render, useState, useMemo, useEffect, useRef, cx, ago, fullDate, displayName } from './util.mjs';
 import {
   S, api, init, set, useStore, passes, toggleIn, cutoffs, ageBand, accountOf, openMessage, closeReader,
-  markDone, undoDone, ack, bump, bumpTargetFor, isUnread, dismissTopic, toggleFlag, toggleQuiet, toggleSenderTopic, setSenderKind, setSetting, mutate, toast,
+  markDone, undoDone, ack, bump, bumpTargetFor, isUnread, dismissTopic, restoreTopic, toggleFlag, toggleQuiet, toggleSenderTopic, setSenderKind, setSetting, mutate, toast,
 } from './store.mjs';
-import { DAY, baseSubject, topicRows } from '../core/classify.mjs';
+import { DAY, baseSubject, topicRows, dismissedTopicRows } from '../core/classify.mjs';
 import { Compose, newDraft, startReply } from './compose.mjs';
 import { Reader } from './reader.mjs';
 import { Search } from './search.mjs';
@@ -148,10 +148,10 @@ const Subject = ({ m, base, you }) => html`
  *   avatar   {addr, name, acct}
  *   actions  buttons specific to this kind of row; Bump and `dismiss` {label, title, onClick} follow them
  */
-function Row({ item, eff, ts, avatar, children, actions, dismiss, onOpen, selected, unread, flagged, count, fresh, waiting }) {
+function Row({ item, eff, ts, avatar, children, actions, dismiss, onOpen, selected, unread, flagged, count, fresh, waiting, dismissed }) {
   const bumpedAt = S.user.bumped[item.key];
   const { now } = cutoffs();
-  const band = fresh ? 'fresh' : ageBand(eff);
+  const band = dismissed ? 'old' : fresh ? 'fresh' : ageBand(eff);
   const overdue = waiting && now - ts > S.user.settings.nearDays * DAY;
   return html`
     <div class=${cx('row', band, selected && 'sel')} onClick=${onOpen} tabindex="0" onKeyDown=${(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) onOpen(); }}>
@@ -159,7 +159,7 @@ function Row({ item, eff, ts, avatar, children, actions, dismiss, onOpen, select
       ${children}
       <span class="row-actions" onClick=${(e) => e.stopPropagation()}>
         ${actions}
-        <button class="btn small" title="Move to the top and keep it from fading (b)" onClick=${() => bump(item)}>Bump</button>
+        ${!dismissed && html`<button class="btn small" title="Move to the top and keep it from fading (b)" onClick=${() => bump(item)}>Bump</button>`}
         <button class="btn small" title=${dismiss.title} onClick=${dismiss.onClick}>${dismiss.label}</button>
       </span>
       ${unread && html`<span class="unread" title="Unread"></span>`}
@@ -202,14 +202,16 @@ function AttentionRow({ m }) {
 }
 
 /** A notification topic: a row like the others, which unfolds to the topic's recent mail. */
-function TopicRow({ row: { topic: t, msgs, flagged, eff } }) {
+function TopicRow({ row: { topic: t, msgs, flagged, eff, dismissed } }) {
   const open = S.expanded.has(t.key);
   const latest = msgs[0];
   const single = !!S.user.senderTopic[t.addr];
   return html`
     <div class="topic" data-topic=${t.key}>
-      <${Row} item=${t} eff=${eff} ts=${latest.ts} avatar=${{ addr: t.addr, acct: latest.acct }} onOpen=${() => toggleIn('expanded', t.key)} flagged=${flagged} count=${msgs.length}
-        dismiss=${{ label: 'Dismiss', title: 'Hide this topic until a new email arrives on it', onClick: () => dismissTopic(t) }}>
+      <${Row} item=${t} eff=${eff} ts=${latest.ts} avatar=${{ addr: t.addr, acct: latest.acct }} onOpen=${() => toggleIn('expanded', t.key)} flagged=${flagged} count=${msgs.length} dismissed=${dismissed}
+        dismiss=${dismissed
+          ? { label: 'Restore', title: 'Put this topic back in the list', onClick: () => restoreTopic(t) }
+          : { label: 'Dismiss', title: 'Hide this topic until a new email arrives on it', onClick: () => dismissTopic(t) }}>
         <${OrgPath} root=${t.root} org=${t.org} channel=${t.channel} label=${t.label} addr=${t.addr} grow />
       <//>
       ${open && html`
@@ -282,6 +284,7 @@ function Home() {
   const { model, user } = S;
   const [showOld, setShowOld] = useState(false);
   const [attnAll, setAttnAll] = useState(false);
+  const [showDismissed, setShowDismissed] = useState(false);
   const { now } = cutoffs();
   const st = user.settings;
   const since = (days) => now - days * DAY;
@@ -293,6 +296,10 @@ function Home() {
   const topics = useMemo(
     () => topicRows(model.topics.values(), user, { cut: since(st.period), passes }),
     [model, st.period, S.acctSel, S.tagSel, user.topicDismissed, user.bumped],
+  );
+  const hiddenTopics = useMemo(
+    () => dismissedTopicRows(model.topics.values(), user, { cut: since(st.period), passes }),
+    [model, st.period, S.acctSel, S.tagSel, user.topicDismissed],
   );
 
   const attnShown = attnAll ? attention : attention.slice(0, 8);
@@ -316,6 +323,8 @@ function Home() {
       <${Section} label="Notifications" hint="By topic, most recent first. Nothing here needs action." periodKey="period">
         ${topics.map((row) => html`<${TopicRow} key=${row.topic.key} row=${row} />`)}
         ${topics.length === 0 && html`<div class="empty">No notifications in this period.</div>`}
+        ${showDismissed && hiddenTopics.map((row) => html`<${TopicRow} key=${row.topic.key} row=${row} />`)}
+        ${hiddenTopics.length > 0 && html`<button class="more" onClick=${() => setShowDismissed(!showDismissed)}>${showDismissed ? 'Hide' : 'Show'} dismissed</button>`}
       <//>
     </div>`;
 }

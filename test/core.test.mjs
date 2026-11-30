@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { rootDomain, orgName, channelName, looksAutomated } from '../src/core/domains.mjs';
 import { parseAddressList, formatAddress } from '../src/core/address.mjs';
-import { subjectTemplate, baseSubject, keywordRegex, buildModel, defaultState, topicRows, DEFAULT_KEYWORDS, DAY } from '../src/core/classify.mjs';
+import { subjectTemplate, baseSubject, keywordRegex, buildModel, defaultState, topicRows, dismissedTopicRows, DEFAULT_KEYWORDS, DAY } from '../src/core/classify.mjs';
 import { generateDemo } from '../src/renderer/demo.mjs';
 
 test('root domain, org and channel names', () => {
@@ -177,6 +177,14 @@ test('notifications: topics by latest email, with bump and dismiss', () => {
   assert.deepEqual(list(st, 30), ['two.com x3', 'three.com x1']);
   st.topicDismissed['a@one.com|e:weekly report'] = NOW - 8 * DAY;
   assert.deepEqual(list(st, 30), ['one.com x1', 'two.com x3', 'three.com x1']);
+
+  // dismissed topics can be listed (for the same window) so they can be restored
+  const hidden = (days) => dismissedTopicRows(model.topics.values(), st, { cut: NOW - days * DAY }).map((r) => [r.topic.addr, r.dismissed, r.msgs.length]);
+  assert.deepEqual(hidden(30), []);
+  st.topicDismissed['b@two.com|e:build passed'] = NOW - 3 * DAY;
+  assert.deepEqual(hidden(30), [['b@two.com', true, 3]]);
+  assert.deepEqual(hidden(1), [], 'only those with mail in the window');
+  delete st.topicDismissed['b@two.com|e:build passed'];
 
   // filters apply to what is listed
   assert.deepEqual(list(defaultState(), 30, (m) => m.from.addr !== 'a@one.com'), ['two.com x3', 'three.com x1']);

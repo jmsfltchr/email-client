@@ -478,6 +478,20 @@ const step = async (name, fn) => { try { await fn(); console.log('ok  ', name); 
     await slack().locator('> .row >> text=Dismiss').click();
     await page.click('section[aria-label="Notifications"] .seg >> text=90d');
     assert.equal(await slack().count(), 0, 'stays dismissed in every period');
+    // it is listed under "Show dismissed", greyed out, and can be restored from there
+    const notif = page.locator('section[aria-label="Notifications"]');
+    await notif.locator('.more', { hasText: 'Show dismissed' }).click();
+    const hidden = notif.locator('.topic', { hasText: 'unread messages in Fernhill' });
+    assert.equal(await hidden.count(), 1);
+    assert.ok(await hidden.locator('> .row').evaluate((el) => el.classList.contains('old')));
+    await hidden.locator('> .row').hover();
+    assert.deepStrictEqual(await hidden.locator('> .row .row-actions button').allTextContents(), ['Restore']);
+    await page.screenshot({ path: `${SP}/dismissed.png` });
+    await hidden.locator('> .row >> text=Restore').click();
+    assert.equal(await notif.locator('.more', { hasText: 'dismissed' }).count(), 0, 'nothing left to show');
+    assert.ok(await slack().locator('> .row').evaluate((el) => !el.classList.contains('old')), 'back in the list');
+    await slack().locator('> .row').hover();
+    await slack().locator('> .row >> text=Dismiss').click();
     // a new email on the topic brings it back, showing only the new one
     await page.evaluate(async () => {
       const { S, rebuild } = await import('./store.mjs');
