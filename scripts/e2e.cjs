@@ -263,15 +263,29 @@ const step = async (name, fn) => { try { await fn(); console.log('ok  ', name); 
     await page.click('[aria-label="People period"] >> text=24h');
     assert.ok((await who()).length < before[0].length && (await who()).length > 0);
     assert.equal(await attn(), before[1], 'tabs are independent');
-    await page.click('section[aria-label="People"] .more');
-    assert.ok((await who()).length >= before[0].length, 'older ones are one click away');
+    // "Show older" moves the People tabs to the next longer period, one step at a time
+    const tab = () => page.locator('[aria-label="People period"] button[aria-pressed="true"]').textContent();
+    const more = page.locator('section[aria-label="People"] .more');
+    const seen = [];
+    for (let i = 0; i < 6 && await more.count(); i++) {
+      const label = (await more.textContent()).trim();
+      const n = (await who()).length;
+      await more.click();
+      seen.push(`${label} -> ${await tab()}`);
+      assert.ok((await who()).length >= n);
+    }
+    assert.deepStrictEqual(seen, ['Show older: last 3d -> 3d', 'Show older: last 7d -> 7d', 'Show older: last 30d -> 30d', 'Show older: last 90d -> 90d']);
+    assert.equal(await more.count(), 0, 'offered only while something older exists');
+    assert.equal(await page.locator('[aria-label="People period"] button', { hasText: 'All' }).count(), 1, 'People can also be set to all time');
+    assert.equal((await who()).length, before[0].length + 2, 'everything, including the two conversations older than 30 days');
+    assert.equal(await page.locator('[aria-label="Attention period"] button', { hasText: 'All' }).count(), 0);
     await page.click('[aria-label="Attention period"] >> text=24h');
     const day = await attn();
     assert.ok(day > 0 && day < before[1], `${day} < ${before[1]}`);
     await page.screenshot({ path: `${SP}/tabs.png` });
     await page.click('[aria-label="People period"] >> text=30d');
     await page.click('[aria-label="Attention period"] >> text=30d');
-    await page.click('section[aria-label="People"] .more');
+    assert.match(await more.textContent(), /Show older: last 90d/);
     assert.deepStrictEqual([(await who()).length, await attn()], [before[0].length, before[1]]);
   });
 

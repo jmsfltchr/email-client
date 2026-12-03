@@ -14,6 +14,7 @@ import { usePaneLayout, isReading } from './layout.mjs';
 import { Testers, startChats } from './testers.mjs';
 
 const PERIODS = [[1, '24h'], [3, '3d'], [7, '7d'], [30, '30d'], [90, '90d']];
+const ALL_TIME = [36500, 'All']; // offered where a list can reach further back than 90 days
 
 // ------------------------------------------------------------------ sidebar
 
@@ -245,22 +246,24 @@ function TopicRow({ row: { topic: t, msgs, flagged, eff, dismissed } }) {
 // ------------------------------------------------------------------ home
 
 /** The time tabs at the top of each home section; `k` is the setting holding the chosen number of days. */
-function PeriodTabs({ k, label }) {
+function PeriodTabs({ k, label, all }) {
   const value = S.user.settings[k];
+  const tabs = all ? [...PERIODS, ALL_TIME] : PERIODS;
   return html`
     <span class="seg" role="group" aria-label=${`${label} period`}>
-      ${PERIODS.map(([d, text]) => html`<button class=${cx(value === d && 'on')} aria-pressed=${value === d} onClick=${() => setSetting(k, d)}>${text}</button>`)}
+      ${tabs.map(([d, text]) => html`<button class=${cx(value === d && 'on')} aria-pressed=${value === d} onClick=${() => setSetting(k, d)}>${text}</button>`)}
     </span>`;
 }
-const periodLabel = (days) => PERIODS.find(([d]) => d === days)?.[1] || `${days}d`;
+/** The next longer time tab after `days`, or null at the end. */
+const nextPeriod = (days, tabs) => tabs.find(([d]) => d > days) || null;
 
 /** A home section: heading, hint, optional tools, its own time tabs, and a card of rows. */
-function Section({ label, hint, periodKey, tools, attn, children }) {
+function Section({ label, hint, periodKey, allTime, tools, attn, children }) {
   return html`
     <section class="section" aria-label=${label}>
       <div class="section-h"><h2>${label}</h2><span class="hint">${hint}</span>
         ${tools}
-        <${PeriodTabs} k=${periodKey} label=${label} />
+        <${PeriodTabs} k=${periodKey} label=${label} all=${allTime} />
       </div>
       <div class=${cx('card', attn && 'attn')}>${children}</div>
     </section>`;
@@ -287,7 +290,6 @@ function ActiveFilters() {
 
 function Home() {
   const { model, user } = S;
-  const [showOld, setShowOld] = useState(false);
   const [attnAll, setAttnAll] = useState(false);
   const [showDismissed, setShowDismissed] = useState(false);
   const { now } = cutoffs();
@@ -297,6 +299,7 @@ function Home() {
   const needs = model.people.filter(passes);
   const needsCurrent = needs.filter((m) => m.eff >= since(st.needsPeriod));
   const needsOld = needs.filter((m) => m.eff < since(st.needsPeriod));
+  const morePeople = nextPeriod(st.needsPeriod, [...PERIODS, ALL_TIME]);
   const attention = model.attention.filter(passes);
   const topics = useMemo(
     () => topicRows(model.topics.values(), user, { cut: since(st.period), passes }),
@@ -311,11 +314,10 @@ function Home() {
   return html`
     <div class="main-inner">
       <${ActiveFilters} />
-      <${Section} label="People" hint="Conversations with people, whoever wrote last" periodKey="needsPeriod">
+      <${Section} label="People" hint="Conversations with people, whoever wrote last" periodKey="needsPeriod" allTime>
         ${needsCurrent.map((m) => html`<${PersonRow} key=${m.key} m=${m} />`)}
         ${needsCurrent.length === 0 && html`<div class="empty">${needsOld.length ? 'No conversations with people in this period.' : 'No conversations with people yet.'}</div>`}
-        ${showOld && needsOld.map((m) => html`<${PersonRow} key=${m.key} m=${m} />`)}
-        ${needsOld.length > 0 && html`<button class="more" onClick=${() => setShowOld(!showOld)}>${showOld ? 'Hide' : 'Show'} older than ${periodLabel(st.needsPeriod)}</button>`}
+        ${needsOld.length > 0 && morePeople && html`<button class="more" title="Moves the time tabs above to the next longer period" onClick=${() => setSetting('needsPeriod', morePeople[0])}>Show older: ${morePeople[1] === 'All' ? 'all time' : `last ${morePeople[1]}`}</button>`}
       <//>
 
       <${Section} label="Attention" hint="Out of the ordinary: new or rare topics, alarm words, unfamiliar senders, and anything you flag" periodKey="attnPeriod" attn

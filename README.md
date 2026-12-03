@@ -64,7 +64,7 @@ Dismiss an item, or choose *Never flag topic* if a topic is always noise. Channe
 
 **Moved up.** A green ↑ marks a row that has risen because new mail arrived since you last looked at the app. The marks stay while you are looking, and through a quick switch to another window; they clear for a row when you open it, and for all rows the next time you come back after being away for five minutes or more. It can appear alongside the yellow flag dot and the blue unread dot.
 
-**Time tabs.** People, Attention and Notifications each have their own 24h / 3d / 7d / 30d / 90d tabs, remembered separately. People and Attention use the bump date where there is one, and anything you flagged yourself stays in Attention whatever the tab. People keeps a *Show older* link so nobody is lost.
+**Time tabs.** People, Attention and Notifications each have their own 24h / 3d / 7d / 30d / 90d tabs, remembered separately. People and Attention use the bump date where there is one, and anything you flagged yourself stays in Attention whatever the tab. People has one more tab, *All*, and when older conversations exist a *Show older* link at the bottom that moves its tabs to the next longer period.
 
 **Panes widen the window.** Opening an email, opening a link beside it, or opening the browser in Testers adds a column by making the window wider to the right, so the columns already on screen keep their size; closing it narrows the window back. Near the right edge of the display the window slides left as far as needed and slides back afterwards. If the display has no room (or the window is maximised or full screen), the panes share the existing width instead, as before.
 
