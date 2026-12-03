@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, shell, dialog, safeStorage, powerMonitor, nativeTheme, session, nativeImage, webContents } from 'electron';
+import { app, BrowserWindow, ipcMain, shell, dialog, safeStorage, powerMonitor, nativeTheme, session, nativeImage, webContents, screen } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -12,6 +12,7 @@ import { parseDatabaseId, describeSchema, missingProperties, pageToRow, rowToPro
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEMO = process.argv.includes('--demo');
+const NO_PANE_GROW = process.argv.includes('--no-pane-grow'); // keep the window size fixed (used by tests)
 const POLL_MS = 60000;
 const COLORS = ['#3b6fd4', '#c2571a', '#2f8f6b', '#8a4fc7', '#b8365c', '#5f6b7a'];
 
@@ -191,7 +192,7 @@ const handlers = {
   bootstrap() {
     const messages = [];
     for (const s of syncs.values()) for (const m of s.messages.values()) messages.push(m);
-    return { demo: DEMO, accounts: publicAccounts(), hasOAuthClient: !!config.oauth, state: readJson('state.json', null), messages, photos: allPhotos(), photosDenied: photosDenied(), unread: Object.fromEntries([...syncs].map(([email, s]) => [email, [...s.unread]])) };
+    return { demo: DEMO, accounts: publicAccounts(), hasOAuthClient: !!config.oauth, state: readJson('state.json', null), messages, photos: allPhotos(), photosDenied: photosDenied(), room: paneRoom(), unread: Object.fromEntries([...syncs].map(([email, s]) => [email, [...s.unread]])) };
   },
 
   saveState(state) { writeJson('state.json', state); },
@@ -378,6 +379,9 @@ const handlers = {
     if (/^(https?:|mailto:)/i.test(url)) shell.openExternal(url);
   },
 
+  paneRoom,
+  setPaneExtra,
+
   focusWindow() {
     if (!win) return;
     if (win.isMinimized()) win.restore();
@@ -436,6 +440,49 @@ function settleChats() {
 }
 let chatsDone = false;
 
+// Side panes widen the window instead of squeezing what is already on screen.
+// base: the window's width and left edge without panes; extra: what the panes currently add.
+const panes = { extra: 0, base: null, quietUntil: 0, timer: null };
+
+/** How much wider the window could get on its display (it may slide left to fit). */
+function paneRoom() {
+  if (!win || win.isDestroyed() || NO_PANE_GROW || win.isMaximized() || win.isFullScreen()) return 0;
+  const b = win.getBounds();
+  return Math.max(0, screen.getDisplayMatching(b).workArea.width - (panes.base?.width ?? b.width));
+}
+
+function setPaneExtra(px) {
+  if (!win || win.isDestroyed()) return { granted: 0 };
+  const extra = Math.min(Math.max(0, Math.round(Number(px) || 0)), paneRoom());
+  if (win.isMaximized() || win.isFullScreen()) { panes.extra = 0; panes.base = null; return { granted: 0 }; }
+  if (extra === panes.extra) return { granted: extra };
+  const b = win.getBounds();
+  if (!panes.base) panes.base = { width: b.width, x: b.x };
+  const area = screen.getDisplayMatching(b).workArea;
+  const width = panes.base.width + extra;
+  // Grow to the right; slide left only as far as needed to stay on the display, and slide back on closing.
+  const x = Math.max(area.x, Math.min(panes.base.x, area.x + area.width - width));
+  panes.quietUntil = Date.now() + 600;
+  win.setBounds({ x, y: b.y, width, height: b.height });
+  panes.extra = extra;
+  if (!extra) panes.base = null;
+  return { granted: extra };
+}
+
+function watchPaneRoom() {
+  const changed = () => {
+    if (Date.now() > panes.quietUntil && panes.base && win && !win.isDestroyed()) {
+      // The user moved or resized the window while panes are open: that is the new starting point.
+      const b = win.getBounds();
+      panes.base = { width: Math.max(win.getMinimumSize()[0], b.width - panes.extra), x: b.x };
+    }
+    clearTimeout(panes.timer);
+    panes.timer = setTimeout(() => emit({ type: 'room', room: paneRoom() }), 150);
+  };
+  for (const name of ['resize', 'move', 'maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen']) win.on(name, changed);
+  Object.assign(panes, { extra: 0, base: null });
+}
+
 function createWindow() {
   chatsSettled = null;
   chatsDone = false;
@@ -477,6 +524,7 @@ function createWindow() {
     e.preventDefault();
     settleChats().finally(() => { chatsDone = true; win?.close(); });
   });
+  watchPaneRoom();
   win.on('closed', () => { win = null; });
 }
 

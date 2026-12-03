@@ -66,6 +66,8 @@ Dismiss an item, or choose *Never flag topic* if a topic is always noise. Channe
 
 **Time tabs.** People, Attention and Notifications each have their own 24h / 3d / 7d / 30d / 90d tabs, remembered separately. People and Attention use the bump date where there is one, and anything you flagged yourself stays in Attention whatever the tab. People keeps a *Show older* link so nobody is lost.
 
+**Panes widen the window.** Opening an email, opening a link beside it, or opening the browser in Testers adds a column by making the window wider to the right, so the columns already on screen keep their size; closing it narrows the window back. Near the right edge of the display the window slides left as far as needed and slides back afterwards. If the display has no room (or the window is maximised or full screen), the panes share the existing width instead, as before.
+
 **Links.** Clicking a link in an email opens the page in a browser pane to the right of the message, with back, forward, reload and *Open in default browser*. The address box shows the site and page title; point at it to see the full address, and click to copy it. ⌘-click (Ctrl-click on Windows and Linux) sends a link straight to your default browser instead. The pane is an isolated web page with its own cookies; it has no access to your mail and no camera, microphone, location or notification permissions. `mailto:` links start a new message.
 
 **Reading.** A Light / Dark switch at the top of the reader sets how message bodies are shown, and is remembered. Earlier messages quoted inside a reply are folded behind a ••• button so each message shows only what is new; forwards are left open. Opening a conversation lands on the latest unread message (or the one you clicked), with any other unread messages opened too; when three or more already-seen messages precede it they are tucked into a single "N earlier messages" line. ⌘F (Ctrl+F) finds text across the open conversation, with Enter and Shift+Enter to step through matches.
@@ -112,7 +114,7 @@ npm test
 npm run e2e
 ```
 
-`npm test` runs unit tests for classification, MIME building and sync. `npm run e2e` drives the real Electron app in demo mode and needs [Playwright](https://playwright.dev/) installed (`npm i -D playwright`); on a headless Linux box wrap it in `xvfb-run -a`.
+`npm test` runs unit tests for classification, MIME building and sync. `npm run e2e` drives the real Electron app in demo mode and needs [Playwright](https://playwright.dev/) installed (`npm i -D playwright`); on a headless Linux box wrap it in `xvfb-run -a`. `npm run e2e:panes` checks the window-widening behaviour and needs a display at least 2920px wide (`xvfb-run -a -s "-screen 0 3400x1200x24"`).
 
 ```
 src/core      pure logic: sender classification, topic clustering, attention rules, MIME

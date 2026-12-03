@@ -5,7 +5,7 @@ const ROOT = path.join(__dirname, '..');
 const SP = require('fs').mkdtempSync(path.join(require('os').tmpdir(), 'stillmail-e2e-'));
 const step = async (name, fn) => { try { await fn(); console.log('ok  ', name); } catch (e) { console.log('FAIL', name, '\n   ', e.message.split('\n').slice(0, 6).join('\n    ')); process.exitCode = 1; } };
 (async () => {
-  const app = await _electron.launch({ executablePath: require(path.join(ROOT, 'node_modules/electron')), cwd: ROOT, args: ['.', '--demo', '--no-sandbox', `--user-data-dir=${SP}/ud`], colorScheme: process.env.DARK ? 'dark' : 'light' });
+  const app = await _electron.launch({ executablePath: require(path.join(ROOT, 'node_modules/electron')), cwd: ROOT, args: ['.', '--demo', '--no-sandbox', '--no-pane-grow', `--user-data-dir=${SP}/ud`], colorScheme: process.env.DARK ? 'dark' : 'light' });
   const page = await app.firstWindow();
   const logs = [];
   // (the srcdoc message is Playwright's own probe of the sandboxed email frame, which correctly refuses scripts)

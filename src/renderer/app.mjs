@@ -10,6 +10,7 @@ import { Search } from './search.mjs';
 import { Settings, Welcome, RuleEditor } from './settings.mjs';
 import { Avatar, OrgChip, Swatch } from './avatar.mjs';
 import { WebPane, closeWeb } from './webpane.mjs';
+import { usePaneLayout, isReading } from './layout.mjs';
 import { Testers, startChats } from './testers.mjs';
 
 const PERIODS = [[1, '24h'], [3, '3d'], [7, '7d'], [30, '30d'], [90, '90d']];
@@ -384,11 +385,12 @@ function App() {
     window.addEventListener('keydown', onGlobalKey);
     return () => window.removeEventListener('keydown', onGlobalKey);
   }, []);
-  if (!s.ready) return html`<div class="empty">Loading…</div>`;
   const noAccounts = s.accounts.length === 0;
-  const reading = !!s.open && !noAccounts && s.view !== 'settings';
+  const reading = isReading(s);
+  const { roomy, moving } = usePaneLayout(s);
+  if (!s.ready) return html`<div class="empty">Loading…</div>`;
   return html`
-    <div class=${cx('app', reading && 'reading', reading && s.web && 'browsing')}>
+    <div class=${cx('app', reading && 'reading', reading && s.web && 'browsing', roomy && 'roomy', reading && !roomy && 'squeezed', moving && 'moving')}>
       <${Sidebar} />
       ${(s.view === 'testers' || s.testers.visited) && html`<${Testers} shown=${s.view === 'testers'} />`}
       ${s.view === 'testers' ? null

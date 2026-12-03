@@ -1,6 +1,7 @@
 // Testers tab: the people you are talking to during a test programme, kept in one Notion database,
 // with each person's conversations (Instagram, Discord, Slack, Teams, email) one click away.
 
+import { paneLayout } from './layout.mjs';
 import { html, useState, useEffect, cx, ago } from './util.mjs';
 import { S, api, set, toast, openMessage, closeReader, notify, saveSoon } from './store.mjs';
 import { newDraft } from './compose.mjs';
@@ -572,7 +573,7 @@ export function Testers({ shown }) {
   const unlinked = chatting && t.active && t.here && t.dismissed !== t.here.key && !ownerOf(t.here.key) ? t.here : null;
   const ready = t.status?.connected && t.schema && !t.connecting;
   return html`
-    <main class=${cx('testers', !shown && 'off', chatting && 'chatting', chatting && t.wide && !S.open && 'wide')}>
+    <main class=${cx('testers', !shown && 'off', chatting && 'chatting', chatting && !paneLayout().roomy && 'compact', chatting && t.wide && !S.open && 'wide')}>
       ${ready ? html`<${People} />${unlinked ? html`<${Unlinked} key=${unlinked.key} here=${unlinked} />` : row && html`<${Detail} row=${row} />`}`
         : !t.status ? html`<div class="empty">${t.error || 'Loading…'}</div>`
         : t.status.connected && !t.connecting ? html`<div class="empty">${t.error ? html`${t.error} <button class="btn small" onClick=${() => loadTesters()}>Try again</button> <button class="btn small" onClick=${() => T({ connecting: true })}>Connection…</button>` : 'Loading from Notion…'}</div>`

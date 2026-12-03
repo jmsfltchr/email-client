@@ -25,6 +25,7 @@ contextBridge.exposeInMainWorld('mailApi', {
   orgIcon: call('orgIcon'),
   openExternal: call('openExternal'),
   focusWindow: call('focusWindow'),
+  setPaneExtra: call('setPaneExtra'),
   onEvent: (cb) => {
     const fn = (_e, payload) => cb(payload);
     ipcRenderer.on('event', fn);

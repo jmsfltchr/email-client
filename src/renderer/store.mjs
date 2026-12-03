@@ -27,6 +27,7 @@ export const S = {
   compose: null,
   ruleEditor: null, // {topic} when the topic pattern dialog is open
   expanded: new Set(), // expanded topic keys
+  room: 0, // how much wider the window could get for side panes (0 outside Electron, or when the screen is full)
   rankSeen: {}, // row key -> ts of the newest mail already looked at since the last return (clears its arrow)
   progress: {},
   errors: {},
@@ -255,6 +256,8 @@ function onEvent(e) {
     setUnread(e.acct, e.ids || []);
   } else if (e.type === 'photos') {
     set({ photos: e.photos || {}, photosDenied: e.denied || [] });
+  } else if (e.type === 'room') {
+    if (e.room !== S.room) set({ room: e.room });
   } else if (e.type === 'accounts') {
     S.accounts = e.accounts;
     rebuild();
@@ -265,6 +268,7 @@ export async function init() {
   api = window.mailApi || null;
   S.canEmbed = !!window.mailApi;
   let boot = api ? await api.bootstrap() : null;
+  const room = boot?.room || 0; // window facts come from the real shell, also in demo mode
   let demoFlag = false;
   try { demoFlag = localStorage.getItem('stillmail.demo') === '1'; } catch { /* storage unavailable */ }
   const demo = !api || boot.demo || (boot.accounts.length === 0 && demoFlag);
@@ -279,6 +283,8 @@ export async function init() {
   S.messages = new Map(boot.messages.map((m) => [m.key, m]));
   S.photos = boot.photos || {};
   S.photosDenied = boot.photosDenied || [];
+  S.room = room;
+  if (demo) window.mailApi?.onEvent((e) => { if (e.type === 'room') onEvent(e); });
   S.unread = Object.fromEntries(Object.entries(boot.unread || {}).map(([acct, ids]) => [acct, new Set(ids)]));
   api.onEvent(onEvent);
   S.ready = true;
