@@ -132,6 +132,72 @@ const step = async (name, fn) => { try { await fn(); console.log('ok  ', name); 
     assert.deepStrictEqual([await width('.t-people'), await width('.t-detail')], before);
   });
 
+  const drag = async (sel, dx) => {
+    const b = await page.locator(sel).boundingBox();
+    const x = b.x + b.width / 2, y = b.y + 300;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.waitForFunction(() => document.body.classList.contains('resizing'));
+    for (let i = 1; i <= 8; i++) { await page.mouse.move(x + (dx * i) / 8, y); await page.waitForTimeout(20); }
+    await page.mouse.up();
+    // input is delivered asynchronously: wait until the app has seen the release
+    await page.waitForFunction(() => !document.body.classList.contains('resizing'));
+    await page.waitForTimeout(100);
+  };
+  const saved = () => page.evaluate(async () => ({ ...(await import('./store.mjs')).S.user.widths }));
+
+  await step('Testers: the detail panel divider trades width with the people list', async () => {
+    const before = [await width('.t-people'), await width('.t-detail')];
+    await drag('.t-detail > .splitter', -50);
+    assert.deepStrictEqual([await width('.t-people'), await width('.t-detail')], [before[0] - 50, before[1] + 50]);
+    assert.equal((await saved()).detail, 450);
+    await page.locator('.t-detail > .splitter').dblclick();
+    assert.deepStrictEqual([await width('.t-people'), await width('.t-detail')], before, 'double-click resets');
+  });
+
+  await step('sidebar divider: the sidebar grows, the list gives, the window stays', async () => {
+    await page.click('.nav >> text=Focus');
+    await page.waitForSelector('.section');
+    await drag('.side > .splitter', 60);
+    assert.deepStrictEqual([await width('.side'), await width(MAIN), (await bounds()).width], [312, main0 - 60, start.width]);
+    await drag('.side > .splitter', -60);
+    assert.deepStrictEqual([await width('.side'), await width(MAIN)], [252, main0]);
+  });
+
+  await step('reader divider follows the mouse: list and reader trade width, the window stays', async () => {
+    await page.click('section[aria-label="People"] >> text=Marcus Oyelaran');
+    await untilWidth(start.width + 620);
+    await page.waitForFunction(() => !document.querySelector('.app.moving'));
+    const handle = (await page.locator('.reader > .splitter').boundingBox()).x;
+    await drag('.reader > .splitter', -100);
+    assert.equal(Math.round((await page.locator('.reader > .splitter').boundingBox()).x - handle), -100, 'the handle moved with the mouse');
+    assert.deepStrictEqual([await width(MAIN), await width('.reader'), (await bounds()).width], [main0 - 100, 720, start.width + 620]);
+    assert.equal((await saved()).reader, 720);
+  });
+
+  await step('a resized pane is remembered: closing takes its width off the window, reopening puts it back', async () => {
+    await page.evaluate(async () => (await import('./store.mjs')).closeReader());
+    await untilWidth(start.width - 100);
+    assert.equal(await width(MAIN), main0 - 100, 'the list keeps the width it was dragged to');
+    await page.click('section[aria-label="People"] >> text=Helen Rowan');
+    await untilWidth(start.width - 100 + 720);
+    await page.waitForFunction(() => !document.querySelector('.app.moving'));
+    assert.deepStrictEqual([await width(MAIN), await width('.reader')], [main0 - 100, 720]);
+  });
+
+  await step('divider between reader and browser trades width between the two', async () => {
+    await page.evaluate(async () => (await import('./webpane.mjs')).openLink('https://example.com/'));
+    await untilWidth(start.width - 100 + 720 + 760);
+    await page.waitForFunction(() => !document.querySelector('.app.moving'));
+    const w = (await bounds()).width;
+    await drag('.app > .web > .splitter', 80);
+    assert.deepStrictEqual([await width(MAIN), await width('.reader'), await width('.web'), (await bounds()).width], [main0 - 100, 800, 680, w]);
+    assert.deepStrictEqual([(await saved()).reader, (await saved()).web], [800, 680]);
+    // sizes are saved with the rest of the app's state
+    await page.waitForFunction(() => { const w = JSON.parse(localStorage.getItem('stillmail.demo.state') || '{}').widths; return w && w.reader === 800 && w.web === 680; }, null, { timeout: 3000 });
+    await page.screenshot({ path: `${SP}/resized.png` });
+  });
+
   console.log(logs.join('\n') || 'no page errors');
   await app.close();
 })().catch((e) => { console.error('FAIL', e); process.exit(1); });

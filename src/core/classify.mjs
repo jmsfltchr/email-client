@@ -35,6 +35,14 @@ export const DEFAULT_SETTINGS = {
   syncMonths: 12,
 };
 
+// Column widths the user can drag, with the range each may take.
+export const DEFAULT_WIDTHS = { side: 252, reader: 620, web: 760, chat: 760, detail: 400, notes: 236 };
+export const WIDTH_LIMITS = { side: [180, 440], reader: [360, 1200], web: [360, 1800], chat: [360, 1800], detail: [260, 720], notes: [170, 520] };
+export function clampWidth(k, w) {
+  const [lo, hi] = WIDTH_LIMITS[k];
+  return Math.max(lo, Math.min(hi, Number.isFinite(w) ? w : DEFAULT_WIDTHS[k]));
+}
+
 export function defaultState() {
   return {
     settings: { ...DEFAULT_SETTINGS },
@@ -49,6 +57,7 @@ export function defaultState() {
     imageSenders: {}, // addr -> true: always load remote images from this sender
     topicDismissed: {}, // topic key -> ts of its newest message when dismissed; hidden until newer mail
     unsubscribed: {}, // sender addr -> ts an unsubscribe was requested
+    widths: { ...DEFAULT_WIDTHS }, // remembered column widths, px
     rank: { since: 0, seen: 0 }, // since: mail newer than this "moved up"; seen: when the app was last looked at
     bumped: {}, // message key or topic key -> ts of the last bump; stands in for the date when ordering and fading
     orgColor: {}, // root domain -> palette index
@@ -63,6 +72,7 @@ export function normaliseState(s) {
   const out = { ...d, ...(s || {}) };
   out.settings = { ...d.settings, ...((s && s.settings) || {}) };
   out.rank = { ...d.rank, ...((s && s.rank) || {}) };
+  out.widths = Object.fromEntries(Object.keys(DEFAULT_WIDTHS).map((k) => [k, clampWidth(k, s?.widths?.[k] ?? DEFAULT_WIDTHS[k])]));
   return out;
 }
 

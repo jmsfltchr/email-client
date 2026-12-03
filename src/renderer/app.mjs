@@ -10,7 +10,7 @@ import { Search } from './search.mjs';
 import { Settings, Welcome, RuleEditor } from './settings.mjs';
 import { Avatar, OrgChip, Swatch } from './avatar.mjs';
 import { WebPane, closeWeb } from './webpane.mjs';
-import { usePaneLayout, isReading } from './layout.mjs';
+import { usePaneLayout, isReading, Splitter } from './layout.mjs';
 import { Testers, startChats } from './testers.mjs';
 
 const PERIODS = [[1, '24h'], [3, '3d'], [7, '7d'], [30, '30d'], [90, '90d']];
@@ -101,6 +101,7 @@ function Sidebar() {
   const nav = (id, label, key) => html`<button class=${cx(view === id && 'on')} onClick=${() => set({ view: id })}>${label}<kbd>${key}</kbd></button>`;
   return html`
     <aside class="side">
+      <${Splitter} k="side" edge="right" gives=${['.app > main:not(.off)', '.app > .reader']} />
       <div class="brand">Stillmail ${demo && html`<small>demo</small>`}</div>
       <button class="btn primary compose-btn" onClick=${() => newDraft()} disabled=${!accounts.length} title="Compose (c)">Compose</button>
       <div class="nav">

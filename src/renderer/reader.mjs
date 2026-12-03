@@ -4,6 +4,7 @@ import { startReply, newDraft } from './compose.mjs';
 import { openLink } from './webpane.mjs';
 import { baseSubject } from '../core/classify.mjs';
 import { Avatar } from './avatar.mjs';
+import { Splitter } from './layout.mjs';
 import { findUnsubscribe, describeUnsubscribe } from '../core/unsubscribe.mjs';
 
 const bodyCache = new Map();
@@ -329,6 +330,7 @@ export function Reader() {
 
   return html`
     <aside class="reader" aria-label="Conversation">
+      <${Splitter} k="reader" gives=${['.app > main:not(.off)', '.app > .web']} />
       <div class="reader-h">
         <div class="reader-top">
           <h1>${baseSubject(last.subject) || '(no subject)'}</h1>

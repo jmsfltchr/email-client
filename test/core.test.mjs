@@ -379,3 +379,13 @@ test('moved-up baseline: advances only when you return after a real absence', ()
   r = advanceRank(r, 'look', T + 600 * min);
   assert.equal(r.since, T + 60 * min);
 });
+
+import { clampWidth, DEFAULT_WIDTHS, normaliseState } from '../src/core/classify.mjs';
+
+test('column widths: remembered, kept within range, defaulted when missing', () => {
+  assert.deepEqual(normaliseState(null).widths, DEFAULT_WIDTHS);
+  const st = normaliseState({ widths: { reader: 720, side: 9999, web: 'x', notes: 12 } });
+  assert.deepEqual(st.widths, { ...DEFAULT_WIDTHS, reader: 720, side: 440, notes: 170 });
+  assert.equal(clampWidth('reader', 100), 360);
+  assert.equal(clampWidth('detail', NaN), DEFAULT_WIDTHS.detail);
+});

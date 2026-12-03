@@ -1,7 +1,7 @@
 // Testers tab: the people you are talking to during a test programme, kept in one Notion database,
 // with each person's conversations (Instagram, Discord, Slack, Teams, email) one click away.
 
-import { paneLayout } from './layout.mjs';
+import { paneLayout, Splitter } from './layout.mjs';
 import { html, useState, useEffect, cx, ago } from './util.mjs';
 import { S, api, set, toast, openMessage, closeReader, notify, saveSoon } from './store.mjs';
 import { newDraft } from './compose.mjs';
@@ -250,6 +250,7 @@ function Notes() {
     </div>`;
   return html`
     <aside class="t-notes" aria-label="Notifications">
+      <${Splitter} k="notes" gives=${['.testers:not(.off) .t-people']} />
       <div class="t-notes-h"><span>To answer${waiting.length > 0 && html` <b class="n">${waiting.length}</b>`}</span>
         <button class="btn ghost small" onClick=${toggle} title="Collapse" aria-label="Collapse notifications">›</button></div>
       <div class="t-notes-body">
@@ -465,6 +466,7 @@ function Detail({ row }) {
   const { schema } = S.testers;
   return html`
     <div class="t-detail" key=${row.id}>
+      <${Splitter} k="detail" gives=${['.testers:not(.off) .t-people']} />
       <div class="t-detail-h">
         <input class="input t-name" value=${row.name} placeholder="Name" aria-label="Name"
           onChange=${(e) => { const v = e.target.value.trim(); if (v !== row.name) save(row.id, { name: v }); }} onKeyDown=${(e) => { if (e.key === 'Enter') e.target.blur(); }} />
@@ -538,6 +540,7 @@ function Chats({ off }) {
       onClick=${(e) => (chats[p] ? showChat(p) : openInbox(p, e))}><${Badge} platform=${p} />${PLATFORMS[p].name}</button>`;
   return html`
     <div class=${cx('chat-stack', off && 'off')}>
+      <${Splitter} k="chat" gives=${['.testers:not(.off) .t-people']} />
       <div class="chat-tabs">
         <button class="btn ghost small" onClick=${() => T({ wide: !wide })} title=${wide ? 'Show the list of people' : 'Give the browser the whole window'}>${wide ? '⇥ People' : '⇤ Wider'}</button>
         ${tabs.map(tab)}

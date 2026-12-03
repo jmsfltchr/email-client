@@ -451,8 +451,18 @@ function paneRoom() {
   return Math.max(0, screen.getDisplayMatching(b).workArea.width - (panes.base?.width ?? b.width));
 }
 
-function setPaneExtra(px) {
+function setPaneExtra(px, { keepWindow = false } = {}) {
   if (!win || win.isDestroyed()) return { granted: 0 };
+  if (keepWindow) {
+    // A divider was dragged: the window is as it should be, only the share of it that is panes changed.
+    const b = win.getBounds();
+    const extra = Math.max(0, Math.min(Math.round(Number(px) || 0), b.width - win.getMinimumSize()[0]));
+    panes.extra = extra;
+    panes.base = extra ? { width: b.width - extra, x: panes.base?.x ?? b.x } : null;
+    rememberWindow();
+    emit({ type: 'room', room: paneRoom() });
+    return { granted: extra };
+  }
   const extra = Math.min(Math.max(0, Math.round(Number(px) || 0)), paneRoom());
   if (win.isMaximized() || win.isFullScreen()) { panes.extra = 0; panes.base = null; return { granted: 0 }; }
   if (extra === panes.extra) return { granted: extra };
@@ -469,6 +479,23 @@ function setPaneExtra(px) {
   return { granted: extra };
 }
 
+/** Save the window's own size and place (without any pane widening) for the next launch. */
+function rememberWindow() {
+  if (!win || win.isDestroyed() || win.isMaximized() || win.isFullScreen() || win.isMinimized()) return;
+  const b = win.getBounds();
+  try { writeJson('window.json', { ...b, width: panes.base?.width ?? b.width, x: panes.base?.x ?? b.x }); } catch { /* not worth failing over */ }
+}
+
+function savedWindow() {
+  const b = readJson('window.json', null);
+  if (!b || ![b.x, b.y, b.width, b.height].every(Number.isFinite)) return {};
+  const area = screen.getDisplayMatching(b).workArea;
+  const width = Math.min(Math.max(b.width, 980), area.width);
+  const height = Math.min(Math.max(b.height, 600), area.height);
+  // keep it fully on a display that still exists
+  return { width, height, x: Math.max(area.x, Math.min(b.x, area.x + area.width - width)), y: Math.max(area.y, Math.min(b.y, area.y + area.height - height)) };
+}
+
 function watchPaneRoom() {
   const changed = () => {
     if (Date.now() > panes.quietUntil && panes.base && win && !win.isDestroyed()) {
@@ -477,7 +504,7 @@ function watchPaneRoom() {
       panes.base = { width: Math.max(win.getMinimumSize()[0], b.width - panes.extra), x: b.x };
     }
     clearTimeout(panes.timer);
-    panes.timer = setTimeout(() => emit({ type: 'room', room: paneRoom() }), 150);
+    panes.timer = setTimeout(() => { emit({ type: 'room', room: paneRoom() }); rememberWindow(); }, 150);
   };
   for (const name of ['resize', 'move', 'maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen']) win.on(name, changed);
   Object.assign(panes, { extra: 0, base: null });
@@ -489,6 +516,7 @@ function createWindow() {
   win = new BrowserWindow({
     width: 1440,
     height: 920,
+    ...savedWindow(),
     minWidth: 980,
     minHeight: 600,
     title: 'Stillmail',

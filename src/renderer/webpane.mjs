@@ -2,6 +2,7 @@
 
 import { html, useState, useEffect, useRef, cx } from './util.mjs';
 import { S, api, set } from './store.mjs';
+import { Splitter } from './layout.mjs';
 
 const PARTITION = 'persist:stillmail-web'; // its own cookies and storage, separate from the app
 
@@ -16,11 +17,12 @@ export function openLink(url, event) {
 export const closeWeb = () => set({ web: null });
 
 export function WebPane() {
-  return html`<${Browser} url=${S.web.url} n=${S.web.n} partition=${PARTITION} onClose=${closeWeb} />`;
+  // its left divider trades width with the reader
+  return html`<${Browser} url=${S.web.url} n=${S.web.n} partition=${PARTITION} onClose=${closeWeb} edge=${html`<${Splitter} k="web" gives="reader" />`} />`;
 }
 
 /** A web page with navigation controls. `n` changes whenever the caller wants `url` loaded afresh; `off` hides it without unloading. */
-export function Browser({ url, n, partition, onClose, onLocation, onMessage, onView, off = false, label = 'Web page' }) {
+export function Browser({ url, n, partition, onClose, onLocation, onMessage, onView, off = false, label = 'Web page', edge = null }) {
   const web = { url, n };
   const view = useRef();
   const [st, setSt] = useState({ url: web.url, title: '', loading: true, back: false, forward: false, error: null });
@@ -76,6 +78,7 @@ export function Browser({ url, n, partition, onClose, onLocation, onMessage, onV
   try { host = new URL(st.url).host; } catch { /* keep empty */ }
   return html`
     <aside class=${cx('web', off && 'off')} aria-label=${label} aria-hidden=${off}>
+      ${edge}
       <div class="web-bar">
         <button class="btn ghost small" disabled=${!st.back} onClick=${act((w) => w.goBack())} title="Back" aria-label="Back">←</button>
         <button class="btn ghost small" disabled=${!st.forward} onClick=${act((w) => w.goForward())} title="Forward" aria-label="Forward">→</button>
