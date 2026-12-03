@@ -1,7 +1,7 @@
 // Single app store: message metadata, persisted user state, derived model, and UI state.
 
 import { useState, useEffect, displayName } from './util.mjs';
-import { buildModel, normaliseState, DAY } from '../core/classify.mjs';
+import { buildModel, normaliseState, advanceRank, DAY } from '../core/classify.mjs';
 import { domainOf, rootDomain } from '../core/domains.mjs';
 import { createDemoApi } from './demo.mjs';
 import { assignColors, isFreeMail } from '../core/colors.mjs';
@@ -27,6 +27,7 @@ export const S = {
   compose: null,
   ruleEditor: null, // {topic} when the topic pattern dialog is open
   expanded: new Set(), // expanded topic keys
+  rankSeen: {}, // row key -> ts of the newest mail already looked at since the last return (clears its arrow)
   progress: {},
   errors: {},
   toast: null,
@@ -120,6 +121,18 @@ export function ageBand(ts) {
 export const accountOf = (email) => S.accounts.find((a) => a.email === email) || { email, label: email, color: '#888' };
 
 // ------------------------------------------------------------ actions
+
+/** Has this row moved up because of mail newer than the last time you looked? */
+export const movedUp = (key, newestIncoming) => newestIncoming > Math.max(S.user.rank.since, S.rankSeen[key] || 0);
+export function markRowSeen(key, ts) { set({ rankSeen: { ...S.rankSeen, [key]: ts } }); }
+
+function look(event) {
+  const before = S.user.rank;
+  S.user.rank = advanceRank(before, event, Date.now());
+  if (S.user.rank.since !== before.since) S.rankSeen = {};
+  saveSoon();
+  notify();
+}
 
 /** Unread in Gmail and not yet opened here. */
 export const isUnread = (m) => !!S.unread[m.acct]?.has(m.id) && !S.user.read[m.key];
@@ -273,6 +286,13 @@ export async function init() {
   if (typeof Notification !== 'undefined' && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
   // Ages drift: refresh the derived model periodically so cutoffs stay honest.
   setInterval(rebuild, 5 * 60000);
+  // Track when the app is being looked at, for the "moved up since you last looked" arrows.
+  if (demo && !S.user.rank.since) S.user.rank = { since: Date.now() - 6 * 3600000, seen: Date.now() }; // so the demo has some
+  look('look');
+  window.addEventListener('focus', () => look('look'));
+  window.addEventListener('blur', () => look('leave'));
+  window.addEventListener('beforeunload', () => { S.user.rank = advanceRank(S.user.rank, 'leave', Date.now()); api.saveState(S.user); });
+  setInterval(() => { if (document.hasFocus()) look('look'); }, 60000);
 }
 
 export function setDemo(on) {

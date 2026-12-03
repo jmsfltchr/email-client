@@ -41,7 +41,7 @@ Stillmail adds a text column called **Conversation links** (one link per line, r
 
 ## How it works
 
-**People.** Every conversation with a person, newest first, whoever wrote last: mail from people, your replies, and mail you start (including notes to yourself). A conversation where they wrote last shows how long it has been waiting once it is more than a few days old; one where you wrote last is shown lighter with "You:". *Dismiss* removes a conversation until something new arrives in it. A sender is a **Person** if you have ever written to them. Automatic replies (such as a vacation responder) do not count, and a mass sender (list headers or a no-reply style address) only counts once you have written to it at least twice and at least once for every ten emails it has sent.
+**People.** Every conversation with a person, newest first, whoever wrote last: mail from people, your replies, and mail you start (including notes to yourself). A conversation where you wrote last is shown lighter with "You:". *Dismiss* removes a conversation until something new arrives in it. A sender is a **Person** if you have ever written to them. Automatic replies (such as a vacation responder) do not count, and a mass sender (list headers or a no-reply style address) only counts once you have written to it at least twice and at least once for every ten emails it has sent.
 
 **Machines.** An address that has sent you several emails (3 by default) and never had a reply is a **Machine**: a notification channel. So is anything with bulk-mail headers or a no-reply style address. You can override any address in the reader or in Settings.
 
@@ -60,7 +60,9 @@ Dismiss an item, or choose *Never flag topic* if a topic is always noise. Channe
 
 **Unread dot.** Rows in People and Attention show a blue dot while Gmail still has the message unread and you have not opened it here. Reading it on your phone or in Gmail clears the dot within a minute; opening it in Stillmail clears it here only, because Stillmail never changes anything in Gmail. There is still no unread count.
 
-**Bump.** Any row in People, Attention or Notifications can be bumped (row button, reader button, or `b`). It jumps to the top, and its bump date replaces its received date for ordering and fading, so it stays on the list while untouched rows slip away. Bump again to keep it there; newer mail on a bumped topic simply takes over. The age shown is still the real one, with an ↑ marker.
+**Bump.** Any row in People, Attention or Notifications can be bumped (row button, reader button, or `b`). It jumps to the top, and its bump date replaces its received date for ordering and fading, so it stays on the list while untouched rows slip away. Bump again to keep it there; newer mail on a bumped topic simply takes over. A bumped row shows its age as a purple pill (the age is still the real one).
+
+**Moved up.** A green ↑ marks a row that has risen because new mail arrived since you last looked at the app. The marks stay while you are looking, and through a quick switch to another window; they clear for a row when you open it, and for all rows the next time you come back after being away for five minutes or more. It can appear alongside the yellow flag dot and the blue unread dot.
 
 **Time tabs.** People, Attention and Notifications each have their own 24h / 3d / 7d / 30d / 90d tabs, remembered separately. People and Attention use the bump date where there is one, and anything you flagged yourself stays in Attention whatever the tab. People keeps a *Show older* link so nobody is lost.
 

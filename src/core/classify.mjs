@@ -49,6 +49,7 @@ export function defaultState() {
     imageSenders: {}, // addr -> true: always load remote images from this sender
     topicDismissed: {}, // topic key -> ts of its newest message when dismissed; hidden until newer mail
     unsubscribed: {}, // sender addr -> ts an unsubscribe was requested
+    rank: { since: 0, seen: 0 }, // since: mail newer than this "moved up"; seen: when the app was last looked at
     bumped: {}, // message key or topic key -> ts of the last bump; stands in for the date when ordering and fading
     orgColor: {}, // root domain -> palette index
     chatNotes: [], // notifications from the Testers browser: waiting ones, then archived (see notes.mjs)
@@ -61,6 +62,7 @@ export function normaliseState(s) {
   const d = defaultState();
   const out = { ...d, ...(s || {}) };
   out.settings = { ...d.settings, ...((s && s.settings) || {}) };
+  out.rank = { ...d.rank, ...((s && s.rank) || {}) };
   return out;
 }
 
@@ -423,6 +425,23 @@ export function buildModel(messages, state, { now = Date.now(), myAddrs = new Se
   people.sort((a, b) => b.eff - a.eff);
 
   return { senders, topics, threads, people, attention, now };
+}
+
+export const AWAY_MS = 5 * 60000;
+
+/**
+ * "What changed since I last looked": rows whose newest incoming mail is later than `since` are
+ * marked as having moved up. `since` only advances when you come back after a real absence, to
+ * the moment you left, so the marks survive the whole time you are looking and a quick switch
+ * to another window, and clear the next time you return.
+ *   event: 'look' (window focused, app started, or still in use) | 'leave' (window lost focus)
+ */
+export function advanceRank(rank, event, now, away = AWAY_MS) {
+  const r = { since: rank?.since || 0, seen: rank?.seen || 0 };
+  if (!r.since) return { since: now, seen: now }; // first run: nothing in the backlog is news
+  if (event === 'look' && r.seen && now - r.seen >= away) r.since = r.seen;
+  r.seen = now;
+  return r;
 }
 
 /**

@@ -13,6 +13,7 @@
   --warn-soft: #33281a;
   --warn-line: #5c4526;
   --danger: #f08078;
+  --bump: #b9a0ff;
   --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 12px 36px rgba(0, 0, 0, .55);
   --serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
   --sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
@@ -123,9 +124,10 @@ a { color: var(--accent); }
 .row .who.mine { font-weight: 500; color: var(--ink-2); }
 .row .snip { color: var(--muted); }
 .row .age { flex: none; min-width: 56px; text-align: right; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.row .wait { color: var(--warn); }
 .row .unread { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #4da3ff; }
-.row .bumped { flex: none; color: var(--accent); font-weight: 700; font-size: 12px; }
+.row .moved { flex: none; color: var(--accent); font-weight: 700; font-size: 12px; }
+/* bumped by you: the age becomes a purple pill */
+.row .age.bumped { color: var(--bump); border: 1px solid color-mix(in srgb, var(--bump) 70%, transparent); border-radius: 20px; padding: 0 8px; min-width: 0; margin-left: 8px; text-align: center; }
 .row-actions { display: none; gap: 4px; flex: none; }
 .row:hover .row-actions, .row:focus-within .row-actions { display: flex; }
 .path { color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

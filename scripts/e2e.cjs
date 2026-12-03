@@ -48,6 +48,42 @@ const step = async (name, fn) => { try { await fn(); console.log('ok  ', name); 
     assert.deepStrictEqual(out, { remote: true, src: ['https://cdn.example.com/a.png', 'https://x.example/b.png', 'https://x.example/c1.png', 'data:image/png;base64,AAAA'], lazy: false, srcset: false, bg: 'https://x.example/bg.png' });
   });
 
+  await step('green arrow marks rows that new mail has moved up since you last looked', async () => {
+    // (the demo starts as if you last looked six hours ago)
+    const moved = (section) => page.locator(`section[aria-label="${section}"] .card > .row:has(.moved), section[aria-label="${section}"] .topic > .row:has(.moved)`);
+    assert.deepStrictEqual(await moved('People').locator('.who').allTextContents(), ['Priya Raman'], 'her 5-hour-old message; not older ones, not ones I sent');
+    assert.equal(await moved('Attention').count(), 2);
+    const topics = await moved('Notifications').count();
+    assert.ok(topics >= 2 && topics < await page.locator('.topic').count(), `${topics} topics moved`);
+    // it sits beside the yellow flag dot
+    const both = page.locator('.topic > .row', { hasText: 'Unusual activity on your card' });
+    assert.deepStrictEqual([await both.locator('.flagdot').count(), await both.locator('.moved').count()], [1, 1]);
+    // opening a row clears its arrow
+    await page.click('section[aria-label="People"] >> text=Priya Raman');
+    await page.waitForSelector('.reader iframe');
+    assert.equal(await moved('People').count(), 0);
+    await page.keyboard.press('Escape');
+    // new mail arriving now marks its row; coming back after being away clears every mark
+    const state = await page.evaluate(async () => {
+      const { S, rebuild, notify } = await import('./store.mjs');
+      const { advanceRank } = await import('../core/classify.mjs');
+      const old = S.model.people.find((m) => m.peer.name === 'Dana Whitfield');
+      const m = { ...old, id: 'fresh-dana', key: `${old.acct}:fresh-dana`, ts: Date.now() - 1000, subject: 'Re: Documents for signature', snippet: 'Any update?' };
+      S.messages.set(m.key, m);
+      rebuild();
+      await new Promise((r) => setTimeout(r, 50));
+      const after = [...document.querySelectorAll('section[aria-label="People"] .card > .row')].filter((r) => r.querySelector('.moved')).map((r) => r.querySelector('.who').textContent);
+      const top = document.querySelector('section[aria-label="People"] .card > .row .who').textContent;
+      S.messages.delete(m.key);
+      S.user.rank = advanceRank(advanceRank(S.user.rank, 'leave', Date.now()), 'look', Date.now() + 6 * 60000);
+      S.rankSeen = {};
+      rebuild(); notify();
+      await new Promise((r) => setTimeout(r, 50));
+      return { after, top, cleared: document.querySelectorAll('.section .moved').length };
+    });
+    assert.deepStrictEqual(state, { after: ['Dana Whitfield'], top: 'Dana Whitfield', cleared: 0 });
+  });
+
   await step('bump moves an item to the top and stops it fading; undo restores', async () => {
     const who = () => page.$$eval('section[aria-label="People"] .who', (e) => e.map((x) => x.textContent));
     const row = page.locator('section[aria-label="People"] .row', { hasText: 'Dana Whitfield' });
@@ -56,7 +92,10 @@ const step = async (name, fn) => { try { await fn(); console.log('ok  ', name); 
     assert.equal((await who())[0], 'Dana Whitfield');
     const top = page.locator('section[aria-label="People"] .row').first();
     assert.ok(await top.evaluate((el) => el.classList.contains('fresh')));
-    assert.match(await top.locator('.age').textContent(), /waiting 9d/);
+    assert.equal((await top.locator('.age.bumped').textContent()).trim(), '9d', 'bumped: the real age, as a pill, with no "waiting"');
+    assert.equal(await top.locator('.age.bumped').evaluate((el) => getComputedStyle(el).color), 'rgb(185, 160, 255)');
+    assert.equal(await top.locator('.moved').count(), 0, 'a bump is not a green arrow');
+    assert.equal(await page.locator('.age', { hasText: 'waiting' }).count(), 0);
     await page.screenshot({ path: `${SP}/bump.png` });
     await page.click('.toast >> text=Undo');
     assert.equal((await who())[4], 'Dana Whitfield');
@@ -257,7 +296,7 @@ const step = async (name, fn) => { try { await fn(); console.log('ok  ', name); 
     let after = await topicLabels();
     assert.equal(after[0], before[5]);
     assert.deepStrictEqual(after.slice(1, 6), before.slice(0, 5), 'the rest keep their order');
-    assert.equal(await page.locator('.topic').first().locator('.bumped').count(), 1);
+    assert.equal(await page.locator('.topic').first().locator('.age.bumped').count(), 1);
     // it stays when the window shrinks past its mail, and Undo puts it back
     const top = after[0];
     await page.click('[aria-label="Notifications period"] >> text=24h');

@@ -1,7 +1,7 @@
 import { html, render, useState, useMemo, useEffect, useRef, cx, ago, fullDate, displayName } from './util.mjs';
 import {
   S, api, init, set, useStore, passes, toggleIn, cutoffs, ageBand, accountOf, openMessage, closeReader,
-  markDone, undoDone, ack, bump, bumpTargetFor, isUnread, dismissTopic, restoreTopic, toggleFlag, toggleQuiet, toggleSenderTopic, setSenderKind, setSetting, mutate, toast,
+  markDone, undoDone, ack, bump, bumpTargetFor, isUnread, movedUp, markRowSeen, dismissTopic, restoreTopic, toggleFlag, toggleQuiet, toggleSenderTopic, setSenderKind, setSetting, mutate, toast,
 } from './store.mjs';
 import { DAY, baseSubject, topicRows, dismissedTopicRows } from '../core/classify.mjs';
 import { Compose, newDraft, startReply } from './compose.mjs';
@@ -150,13 +150,15 @@ const Subject = ({ m, base, you }) => html`
  *   avatar   {addr, name, acct}
  *   actions  buttons specific to this kind of row; Bump and `dismiss` {label, title, onClick} follow them
  */
-function Row({ item, eff, ts, avatar, children, actions, dismiss, onOpen, selected, unread, flagged, count, fresh, waiting, dismissed }) {
+function Row({ item, eff, ts, avatar, children, actions, dismiss, onOpen, selected, unread, flagged, count, fresh, dismissed, rankKey, incoming }) {
   const bumpedAt = S.user.bumped[item.key];
   const { now } = cutoffs();
   const band = dismissed ? 'old' : fresh ? 'fresh' : ageBand(eff);
-  const overdue = waiting && now - ts > S.user.settings.nearDays * DAY;
+  // Newer incoming mail than when you last looked: this row has moved up the list.
+  const moved = !dismissed && !!incoming && movedUp(rankKey, incoming);
+  const open = () => { if (moved) markRowSeen(rankKey, incoming); onOpen(); };
   return html`
-    <div class=${cx('row', band, selected && 'sel')} onClick=${onOpen} tabindex="0" onKeyDown=${(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) onOpen(); }}>
+    <div class=${cx('row', band, selected && 'sel')} onClick=${open} tabindex="0" onKeyDown=${(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) open(); }}>
       <${Avatar} ...${avatar} />
       ${children}
       <span class="row-actions" onClick=${(e) => e.stopPropagation()}>
@@ -166,9 +168,9 @@ function Row({ item, eff, ts, avatar, children, actions, dismiss, onOpen, select
       </span>
       ${unread && html`<span class="unread" title="Unread"></span>`}
       ${flagged && html`<i class="flagdot" title="Has mail flagged for attention"></i>`}
-      ${bumpedAt && html`<span class="bumped" title=${`Bumped ${fullDate(bumpedAt)}`}>↑</span>`}
+      ${moved && html`<span class="moved" title="New mail since you last looked moved this up">↑</span>`}
       ${count > 1 && html`<span class="count">×${count}</span>`}
-      <span class=${cx('age', overdue && 'wait')} title=${fullDate(ts)}>${overdue ? `waiting ${ago(ts, now)}` : ago(ts, now)}</span>
+      <span class=${cx('age', bumpedAt && 'bumped')} title=${bumpedAt ? `Bumped ${fullDate(bumpedAt)} · latest email ${fullDate(ts)}` : fullDate(ts)}>${ago(ts, now)}</span>
     </div>`;
 }
 
@@ -177,7 +179,7 @@ const avatarOf = (m) => ({ addr: m.from.addr, name: m.from.name, acct: m.acct })
 
 function PersonRow({ m }) {
   return html`
-    <${Row} item=${m} eff=${m.eff} ts=${m.ts} avatar=${{ addr: m.peer.addr, name: m.peer.name, acct: m.acct }} onOpen=${() => openMessage(m)} selected=${S.open?.key === m.key} unread=${isUnread(m)} waiting=${m.awaiting}
+    <${Row} item=${m} eff=${m.eff} ts=${m.ts} avatar=${{ addr: m.peer.addr, name: m.peer.name, acct: m.acct }} onOpen=${() => openMessage(m)} selected=${S.open?.key === m.key} unread=${isUnread(m)} rankKey=${`${m.acct}:${m.threadId}`} incoming=${m.awaiting ? m.ts : 0}
       actions=${html`<button class="btn small" onClick=${() => startReply(m, 'reply')}>Reply</button>`}
       dismiss=${{ label: 'Dismiss', title: 'Remove from People until the conversation moves on', onClick: () => { markDone(m); undoable('Dismissed until there is something new', () => undoDone(m)); } }}>
       <span class=${cx('who', !m.awaiting && 'mine')}>${displayName(m.peer)}</span>
@@ -188,7 +190,7 @@ function PersonRow({ m }) {
 function AttentionRow({ m }) {
   const flagged = !!S.user.flagged[m.key];
   return html`
-    <${Row} item=${m} eff=${m.eff} ts=${m.ts} avatar=${avatarOf(m)} onOpen=${() => openMessage(m)} selected=${S.open?.key === m.key} unread=${isUnread(m)} fresh=${flagged}
+    <${Row} item=${m} eff=${m.eff} ts=${m.ts} avatar=${avatarOf(m)} onOpen=${() => openMessage(m)} selected=${S.open?.key === m.key} unread=${isUnread(m)} fresh=${flagged} rankKey=${m.key} incoming=${m.ts}
       actions=${html`
         ${m.kind === 'new' && html`<button class="btn small" title="This sender is a person: show their mail in People" onClick=${() => setSenderKind(m.from.addr, 'important')}>Person</button>`}
         ${m.topic && !flagged && html`<button class="btn small" title="Stop flagging this topic" onClick=${() => { toggleQuiet(m.topic); undoable('This topic will not be flagged again', () => toggleQuiet(m.topic)); }}>Never flag topic</button>`}`}
@@ -210,7 +212,7 @@ function TopicRow({ row: { topic: t, msgs, flagged, eff, dismissed } }) {
   const single = !!S.user.senderTopic[t.addr];
   return html`
     <div class="topic" data-topic=${t.key}>
-      <${Row} item=${t} eff=${eff} ts=${latest.ts} avatar=${{ addr: t.addr, acct: latest.acct }} onOpen=${() => toggleIn('expanded', t.key)} flagged=${flagged} count=${msgs.length} dismissed=${dismissed}
+      <${Row} item=${t} eff=${eff} ts=${latest.ts} avatar=${{ addr: t.addr, acct: latest.acct }} onOpen=${() => toggleIn('expanded', t.key)} flagged=${flagged} count=${msgs.length} dismissed=${dismissed} rankKey=${t.key} incoming=${latest.ts}
         dismiss=${dismissed
           ? { label: 'Restore', title: 'Put this topic back in the list', onClick: () => restoreTopic(t) }
           : { label: 'Dismiss', title: 'Hide this topic until a new email arrives on it', onClick: () => dismissTopic(t) }}>

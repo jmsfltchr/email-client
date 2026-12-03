@@ -356,3 +356,26 @@ test('unsubscribe: one-click request, then email, then the sender\'s page', () =
   assert.equal(findUnsubscribe({ listUnsubscribe: '', links: [] }), null);
   assert.match(describeUnsubscribe({ kind: 'mailto', to: 'a@b.example' }), /email from your account to a@b\.example/);
 });
+
+import { advanceRank, AWAY_MS } from '../src/core/classify.mjs';
+
+test('moved-up baseline: advances only when you return after a real absence', () => {
+  const T = 1_000_000_000;
+  const min = 60000;
+  let r = advanceRank({ since: 0, seen: 0 }, 'look', T);
+  assert.deepEqual(r, { since: T, seen: T }, 'first run: the backlog is not news');
+  r = advanceRank(r, 'look', T + 2 * min); // still using the app
+  r = advanceRank(r, 'leave', T + 3 * min);
+  r = advanceRank(r, 'look', T + 4 * min); // back after one minute
+  assert.equal(r.since, T, 'a quick switch away keeps the marks');
+  r = advanceRank(r, 'leave', T + 10 * min);
+  r = advanceRank(r, 'look', T + 10 * min + AWAY_MS); // back after a real absence
+  assert.equal(r.since, T + 10 * min, 'baseline moves to the moment you left');
+  // mail that arrived while away (after the baseline) is marked; earlier mail is not
+  const moved = (ts) => ts > r.since;
+  assert.deepEqual([moved(T + 9 * min), moved(T + 12 * min)], [false, true]);
+  // quitting without a blur: the last "still looking" tick stands in for leaving
+  r = advanceRank(r, 'look', T + 60 * min);
+  r = advanceRank(r, 'look', T + 600 * min);
+  assert.equal(r.since, T + 60 * min);
+});
